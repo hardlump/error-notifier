@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Notifier Control</title>
+    <meta charset="UTF-8">
+    <style>
+        body { width: 250px; font-family: sans-serif; padding: 10px; background-color: #f4f4f4; }
+        h4 { margin-top: 0; color: #333; }
+        button {
+            width: 100%; padding: 10px; margin-bottom: 8px;
+            border: none; border-radius: 4px; cursor: pointer;
+            font-weight: bold; transition: background-color 0.2s;
+        }
+        #clearButton { background-color: #e74c3c; color: white; }
+        #clearButton:hover { background-color: #c0392b; }
+        #toggleButton { background-color: #3498db; color: white; }
+        #toggleButton:hover { background-color: #2980b9; }
+        .setting-item { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+        .setting-item label { font-size: 0.9em; color: #555; }
+    </style>
+</head>
+<body>
+    <h4>Local Error Notifier</h4>
+
+    <div class="setting-item">
+        <label for="enabledToggle">Включен:</label>
+        <input type="checkbox" id="enabledToggle">
+    </div>
+
+    <div class="setting-item">
+        <label for="warnToggle">Ловить console.warn:</label>
+        <input type="checkbox" id="warnToggle">
+    </div>
+
+    <hr style="border: 0; border-top: 1px solid #ccc; margin: 10px 0;">
+
+    <button id="clearButton">Очистить тосты на странице</button>
+
+    <script src="popup.js"></script>
+</body>
+</html>
