@@ -32,6 +32,10 @@
     const ICON_OK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8.5l3 3 7-7"/></svg>';
     const ICON_TRASH = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg>';
 
+    const ICON_MINUS = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 8h9"/></svg>';
+    const ICON_PLUS = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 8h9M8 3.5v9"/></svg>';
+    const ICON_CHEVRON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>';
+
     let config = mergeConfig({});
     let tab = null;
     let entries = [];
@@ -45,6 +49,147 @@
         if (text != null) n.textContent = text;
         return n;
     };
+
+    // ------------------------------------------------------------
+    // Свои контролы вместо стандартных
+    // ------------------------------------------------------------
+
+    // input[type=number] → [−] [значение] [+]
+    function enhanceNumber(input) {
+        const wrap = el('div', 'stepper');
+        input.before(wrap);
+        const mk = (icon, label) => {
+            const b = el('button', 'step-btn');
+            b.type = 'button';
+            b.tabIndex = -1;
+            b.setAttribute('aria-label', label);
+            b.innerHTML = icon;
+            return b;
+        };
+        const dec = mk(ICON_MINUS, 'Уменьшить');
+        const inc = mk(ICON_PLUS, 'Увеличить');
+        wrap.append(dec, input, inc);
+
+        const update = () => {
+            const v = Number(input.value);
+            dec.disabled = input.min !== '' && v <= Number(input.min);
+            inc.disabled = input.max !== '' && v >= Number(input.max);
+        };
+        const bump = (dir) => {
+            if (input.value === '') input.value = input.min || 0;
+            if (dir > 0) input.stepUp(); else input.stepDown();
+            input.dispatchEvent(new Event('change'));
+            update();
+        };
+        dec.addEventListener('click', () => bump(-1));
+        inc.addEventListener('click', () => bump(1));
+        input.addEventListener('input', update);
+        input.addEventListener('change', update);
+        input._sync = update;
+    }
+
+    // <select> → кнопка + список (с клавиатурой, переворотом стрелки и открытием вверх)
+    function enhanceSelect(select) {
+        const dd = el('div', 'dd');
+        const btn = el('button', 'dd-btn');
+        btn.type = 'button';
+        btn.id = select.id + '-dd';
+        btn.setAttribute('aria-haspopup', 'listbox');
+        btn.setAttribute('aria-expanded', 'false');
+        const label = el('span', 'dd-label');
+        btn.append(label);
+        btn.insertAdjacentHTML('beforeend', ICON_CHEVRON);
+        const menu = el('div', 'dd-menu');
+        menu.setAttribute('role', 'listbox');
+        menu.addEventListener('mousedown', (e) => e.preventDefault()); // фокус остаётся на кнопке
+        dd.append(btn, menu);
+        select.hidden = true;
+        select.after(dd);
+        const ownLabel = document.querySelector(`label[for="${select.id}"]`);
+        if (ownLabel) ownLabel.htmlFor = btn.id;
+
+        let active = -1;
+        const opts = Array.from(select.options).map((o, i) => {
+            const it = el('div', 'dd-opt', o.textContent);
+            it.setAttribute('role', 'option');
+            it.dataset.value = o.value;
+            it.addEventListener('mousemove', () => setActive(i, false));
+            it.addEventListener('click', () => { choose(o.value); close(); btn.focus(); });
+            menu.append(it);
+            return it;
+        });
+
+        function sync() {
+            const o = select.options[select.selectedIndex];
+            label.textContent = o ? o.textContent : '';
+            opts.forEach((it) => {
+                const sel = it.dataset.value === select.value;
+                it.classList.toggle('selected', sel);
+                it.setAttribute('aria-selected', String(sel));
+            });
+        }
+        function setActive(i, scroll) {
+            active = i;
+            opts.forEach((it, j) => it.classList.toggle('active', j === i));
+            if (scroll !== false && opts[i]) opts[i].scrollIntoView({ block: 'nearest' });
+        }
+        function choose(v) {
+            if (select.value !== v) {
+                select.value = v;
+                select.dispatchEvent(new Event('change'));
+            }
+            sync();
+        }
+        const isOpen = () => dd.classList.contains('open');
+        const outside = (e) => { if (!dd.contains(e.target)) close(); };
+        function open() {
+            const r = btn.getBoundingClientRect();
+            const below = window.innerHeight - r.bottom;
+            dd.classList.toggle('up', below < menu.scrollHeight + 12 && r.top > below);
+            dd.classList.add('open');
+            btn.setAttribute('aria-expanded', 'true');
+            setActive(select.selectedIndex);
+            document.addEventListener('mousedown', outside, true);
+        }
+        function close() {
+            dd.classList.remove('open');
+            btn.setAttribute('aria-expanded', 'false');
+            document.removeEventListener('mousedown', outside, true);
+        }
+
+        btn.addEventListener('click', () => (isOpen() ? close() : open()));
+        btn.addEventListener('keydown', (e) => {
+            const n = opts.length;
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (!isOpen()) return open();
+                setActive((active + (e.key === 'ArrowDown' ? 1 : -1) + n) % n);
+            } else if (e.key === 'Home' && isOpen()) {
+                e.preventDefault(); setActive(0);
+            } else if (e.key === 'End' && isOpen()) {
+                e.preventDefault(); setActive(n - 1);
+            } else if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                if (isOpen() && active >= 0) { choose(opts[active].dataset.value); close(); } else open();
+            } else if (e.key === 'Escape' && isOpen()) {
+                e.preventDefault();
+                e.stopPropagation();
+                close();
+            } else if (e.key === 'Tab') {
+                close();
+            }
+        });
+        btn.addEventListener('blur', () => setTimeout(() => {
+            if (!dd.contains(document.activeElement)) close();
+        }, 0));
+
+        select._sync = sync;
+        sync();
+    }
+
+    function syncControls() {
+        document.querySelectorAll('input[type="number"], select').forEach((n) => n._sync && n._sync());
+    }
 
     // ------------------------------------------------------------
     // Связь со страницей
@@ -291,6 +436,7 @@
         $('ignorePatterns').value = config.ignorePatterns.join('\n');
         $('ignoreStatuses').value = config.ignoreStatuses.join(', ');
         renderSites();
+        syncControls();
     }
 
     const clampInt = (v, min, max, fallback) => {
@@ -299,6 +445,8 @@
     };
 
     function bindSettings() {
+        document.querySelectorAll('#panel-settings input[type="number"]').forEach(enhanceNumber);
+        document.querySelectorAll('#panel-settings select').forEach(enhanceSelect);
         $('duration').addEventListener('change', (e) => {
             const sec = clampInt(e.target.value, 2, 120, 8);
             e.target.value = sec;
@@ -330,8 +478,22 @@
             chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
         });
 
-        $('resetButton').addEventListener('click', () => {
-            if (!confirm('Вернуть все настройки по умолчанию?')) return;
+        // Подтверждение сброса вторым нажатием вместо системного confirm()
+        let armTimer = null;
+        $('resetButton').addEventListener('click', (ev) => {
+            const b = ev.currentTarget;
+            if (!b.classList.contains('armed')) {
+                b.classList.add('armed');
+                b.textContent = 'Нажмите ещё раз для сброса';
+                armTimer = setTimeout(() => {
+                    b.classList.remove('armed');
+                    b.textContent = 'Сбросить настройки';
+                }, 3000);
+                return;
+            }
+            clearTimeout(armTimer);
+            b.classList.remove('armed');
+            b.textContent = 'Сбросить настройки';
             chrome.storage.sync.clear(() => {
                 config = mergeConfig({});
                 chrome.storage.sync.set(JSON.parse(JSON.stringify(DEFAULTS)), () => {

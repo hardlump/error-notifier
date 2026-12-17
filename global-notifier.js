@@ -224,8 +224,19 @@
         .list { display: flex; flex-direction: inherit; align-items: inherit; gap: 8px; }
         .list.expanded {
             max-height: calc(100vh - 90px); overflow-y: auto; overscroll-behavior: contain;
-            padding: 2px 6px 2px 2px; scrollbar-width: thin;
+            padding: 2px 6px 2px 2px;
         }
+        .list::-webkit-scrollbar, .msg::-webkit-scrollbar, .stack::-webkit-scrollbar { width: 10px; height: 10px; }
+        .list::-webkit-scrollbar-track, .msg::-webkit-scrollbar-track, .stack::-webkit-scrollbar-track,
+        .stack::-webkit-scrollbar-corner { background: transparent; }
+        .list::-webkit-scrollbar-thumb, .msg::-webkit-scrollbar-thumb, .stack::-webkit-scrollbar-thumb {
+            background-color: #3a3d46; border-radius: 999px; border: 3px solid transparent;
+            background-clip: content-box; min-height: 28px;
+        }
+        .list::-webkit-scrollbar-thumb:hover, .msg::-webkit-scrollbar-thumb:hover,
+        .stack::-webkit-scrollbar-thumb:hover { background-color: #555a66; }
+        .list::-webkit-scrollbar-button, .msg::-webkit-scrollbar-button, .stack::-webkit-scrollbar-button { display: none; }
+        .list.expanded::-webkit-scrollbar-thumb { background-color: rgba(120,124,136,.55); }
 
         .toast {
             --c: #ef4444;
