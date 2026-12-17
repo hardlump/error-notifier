@@ -1,12 +1,28 @@
 {
   "manifest_version": 3,
   "name": "Local Error Notifier",
-  "version": "1.1",
-  "description": "Автоматически отображает консольные ошибки и предупреждения в виде всплывающих уведомлений на указанных сайтах. Добавлен Popup для управления.",
+  "version": "2.0.0",
+  "description": "Показывает ошибки страницы (JS, консоль, сеть, ресурсы, CSP, WebSocket) всплывающими уведомлениями. История, фильтры и список сайтов — в popup.",
+  "minimum_chrome_version": "111",
   "permissions": [
     "storage",
-    "activeTab"
+    "scripting"
   ],
+  "host_permissions": [
+    "*://*.iswe.loc/*",
+    "*://*.iswesite.global.local/*",
+    "*://*.iswesite-dev.global.local/*",
+    "http://localhost:8443/*",
+    "https://localhost:8443/*",
+    "*://*.dns-shop.by/*",
+    "*://*.dns-shop.kg/*"
+  ],
+  "optional_host_permissions": [
+    "*://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_popup": "popup.html",
     "default_icon": {
@@ -15,32 +31,17 @@
       "128": "icons/icon128.png"
     }
   },
-  "content_scripts": [
-    {
-      "matches": [
-        "*://*.iswesite.global.local/*",
-        "http://iswesite.global.local/*",
-        "https://iswesite.global.local/*",
-        "*://*.iswesite-dev.global.local/*",
-        "http://iswesite-dev.global.local/*",
-        "https://iswesite-dev.global.local/*",
-        "http://localhost:8443/*",
-        "https://localhost:8443/*",
-        "*://*.dns-shop.by/*",
-        "http://dns-shop.by/*",
-        "https://dns-shop.by/*",
-        "*://*.dns-shop.kg/*",
-        "http://dns-shop.kg/*",
-        "https://dns-shop.kg/*"
-      ],
-      "js": ["error-notifier.js"],
-      "run_at": "document_start"
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "commands": {
+    "toggle-toasts": {
+      "suggested_key": {
+        "default": "Alt+Shift+E"
+      },
+      "description": "Скрыть / показать уведомления на странице"
     }
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": ["global-notifier.js"],
-      "matches": ["<all_urls>"]
-    }
-  ]
+  }
 }

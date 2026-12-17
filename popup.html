@@ -1,41 +1,115 @@
 <!DOCTYPE html>
-<html>
+<html lang="ru">
 <head>
-    <title>Notifier Control</title>
     <meta charset="UTF-8">
-    <style>
-        body { width: 250px; font-family: sans-serif; padding: 10px; background-color: #f4f4f4; }
-        h4 { margin-top: 0; color: #333; }
-        button {
-            width: 100%; padding: 10px; margin-bottom: 8px;
-            border: none; border-radius: 4px; cursor: pointer;
-            font-weight: bold; transition: background-color 0.2s;
-        }
-        #clearButton { background-color: #e74c3c; color: white; }
-        #clearButton:hover { background-color: #c0392b; }
-        #toggleButton { background-color: #3498db; color: white; }
-        #toggleButton:hover { background-color: #2980b9; }
-        .setting-item { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
-        .setting-item label { font-size: 0.9em; color: #555; }
-    </style>
+    <title>Error Notifier</title>
+    <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-    <h4>Local Error Notifier</h4>
+    <header class="top">
+        <img src="icons/icon48.png" alt="" class="logo">
+        <div class="brand">
+            <div class="name">Error Notifier</div>
+            <div class="sub" id="pageHost">—</div>
+        </div>
+        <label class="switch" title="Включить / выключить">
+            <input type="checkbox" id="enabledToggle">
+            <span class="track"><span class="thumb"></span></span>
+        </label>
+    </header>
 
-    <div class="setting-item">
-        <label for="enabledToggle">Включен:</label>
-        <input type="checkbox" id="enabledToggle">
-    </div>
+    <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="events" role="tab">События <span class="tab-count" id="eventsCount"></span></button>
+        <button class="tab" data-tab="settings" role="tab">Настройки</button>
+    </nav>
 
-    <div class="setting-item">
-        <label for="warnToggle">Ловить console.warn:</label>
-        <input type="checkbox" id="warnToggle">
-    </div>
+    <!-- ================= События ================= -->
+    <section class="panel" id="panel-events">
+        <div class="toolbar">
+            <input type="search" id="search" placeholder="Поиск по тексту, URL, статусу…">
+        </div>
+        <div class="chips" id="chips"></div>
+        <div class="actions">
+            <button class="btn" id="toggleButton" title="Скрыть / показать уведомления на странице">Скрыть тосты</button>
+            <button class="btn" id="copyAllButton" title="Скопировать все события текстом">Копировать</button>
+            <button class="btn" id="exportButton" title="Скачать JSON">JSON</button>
+            <button class="btn danger" id="clearButton" title="Очистить историю и тосты">Очистить</button>
+        </div>
+        <div class="notice" id="inactiveNotice" hidden>
+            Расширение не работает на этой странице. Добавьте сайт во вкладке «Настройки» и перезагрузите страницу.
+        </div>
+        <div class="list" id="eventList"></div>
+        <div class="empty" id="emptyState" hidden>
+            <div class="empty-icon">✓</div>
+            <div>Ошибок нет</div>
+        </div>
+    </section>
 
-    <hr style="border: 0; border-top: 1px solid #ccc; margin: 10px 0;">
+    <!-- ================= Настройки ================= -->
+    <section class="panel" id="panel-settings" hidden>
+        <div class="group">
+            <h3>Что отслеживать</h3>
+            <div id="catchList"></div>
+        </div>
 
-    <button id="clearButton">Очистить тосты на странице</button>
+        <div class="group">
+            <h3>Отображение</h3>
+            <div class="field">
+                <label for="duration">Время показа, сек</label>
+                <input type="number" id="duration" min="2" max="120" step="1">
+            </div>
+            <div class="field">
+                <label for="maxToasts">Видно тостов одновременно</label>
+                <input type="number" id="maxToasts" min="1" max="20" step="1">
+            </div>
+            <div class="field">
+                <label for="position">Положение</label>
+                <select id="position">
+                    <option value="bottom-left">Снизу слева</option>
+                    <option value="bottom-right">Снизу справа</option>
+                    <option value="top-left">Сверху слева</option>
+                    <option value="top-right">Сверху справа</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="slowRequestMs">Медленный запрос от, мс</label>
+                <input type="number" id="slowRequestMs" min="1000" max="120000" step="500">
+            </div>
+        </div>
 
+        <div class="group">
+            <h3>Фильтры</h3>
+            <label class="block-label" for="ignorePatterns">Игнорировать, если URL или текст содержит (по строке; <code>/regex/i</code> тоже можно)</label>
+            <textarea id="ignorePatterns" rows="4" spellcheck="false"></textarea>
+            <label class="block-label" for="ignoreStatuses">Игнорировать HTTP-статусы (через запятую)</label>
+            <input type="text" id="ignoreStatuses" placeholder="например: 401, 403">
+        </div>
+
+        <div class="group">
+            <h3>Сайты</h3>
+            <div class="sites" id="siteList"></div>
+            <div class="add-site">
+                <input type="text" id="siteInput" placeholder="example.com, localhost:3000 или *://host/*" spellcheck="false">
+                <button class="btn primary" id="addSiteButton">Добавить</button>
+            </div>
+            <div class="hint" id="siteHint">Новый сайт начнёт отслеживаться после перезагрузки его страницы.</div>
+        </div>
+
+        <div class="group">
+            <h3>Горячая клавиша</h3>
+            <div class="field">
+                <span>Скрыть / показать тосты</span>
+                <span><kbd id="shortcut">—</kbd> <button class="link" id="shortcutLink">изменить</button></span>
+            </div>
+        </div>
+
+        <div class="footer-row">
+            <button class="link" id="resetButton">Сбросить настройки</button>
+            <span class="saved" id="savedMark">Сохранено</span>
+        </div>
+    </section>
+
+    <script src="defaults.js"></script>
     <script src="popup.js"></script>
 </body>
 </html>

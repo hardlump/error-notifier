@@ -1,56 +1,87 @@
-// error-notifier.js (Запускается в ИЗОЛИРОВАННОМ КОНТЕКСТЕ)
+// error-notifier.js — изолированный content script (document_start).
+// Мост между страницей (global-notifier.js в MAIN world), настройками и background:
+//  • передаёт настройки в страницу и обновляет их на лету (без перезагрузки);
+//  • пересылает события в background для истории и счётчика на иконке;
+//  • принимает команды popup и горячей клавиши.
 
-(function() {
+(function () {
     'use strict';
 
-    const DEFAULT_CONFIG = {
-        isEnabled: true,
-        catchConsoleWarn: true,
-        duration: 8000,
-        maxToasts: 8
-    };
+    const { mergeConfig } = self.NotifierShared;
+    const MSG = '__ERROR_NOTIFIER__';
 
-    const injectScript = (config) => {
-        // -----------------------------------------------------
-        // Шаг 1: Передаем конфигурацию в глобальный контекст
-        // -----------------------------------------------------
-        const configScript = document.createElement('script');
-        configScript.textContent = `window.__NOTIFIER_CONFIG__ = ${JSON.stringify(config)};`;
-        (document.head || document.documentElement).prepend(configScript);
+    let config = null;
+    let hidden = false;
+    let queue = [];
+    let flushTimer = null;
+    let alive = true; // false после перезагрузки расширения (контекст инвалидирован)
 
-        // -----------------------------------------------------
-        // Шаг 2: Создаем скрипт-тег с SRC и внедряем
-        // -----------------------------------------------------
-        const script = document.createElement('script');
-        script.src = chrome.runtime.getURL('global-notifier.js');
-        (document.head || document.documentElement).prepend(script);
+    const toMain = (kind, data) => window.postMessage(Object.assign({ [MSG]: 'toMain', kind }, data), '*');
 
-        console.log('[Notifier Injector] Файл global-notifier.js внедрен через SRC с конфигурацией.');
-    };
+    function safeSend(msg) {
+        if (!alive) return;
+        try {
+            chrome.runtime.sendMessage(msg).catch(() => { /* background спит/перезапускается */ });
+        } catch (_) {
+            alive = false;
+        }
+    }
 
-    // -----------------------------------------------------
-    // Шаг 3: Получаем настройки и внедряем
-    // -----------------------------------------------------
-    chrome.storage.sync.get(DEFAULT_CONFIG, (items) => {
-        const currentConfig = Object.assign(DEFAULT_CONFIG, items);
+    function loadConfig() {
+        chrome.storage.sync.get(null, (items) => {
+            config = mergeConfig(items);
+            toMain('config', { config });
+        });
+    }
 
-        if (currentConfig.isEnabled) {
-            injectScript(currentConfig);
-        } else {
-            console.log('[Notifier Injector] Отключен в настройках.');
+    loadConfig();
+    chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === 'sync') loadConfig();
+    });
+
+    safeSend({ type: 'page-start' });
+
+    // ----- события со страницы -----
+    function enqueue(entry) {
+        const i = queue.findIndex((e) => e.sig === entry.sig);
+        if (i >= 0) queue[i] = entry; else queue.push(entry);
+        if (!flushTimer) flushTimer = setTimeout(flush, 300);
+    }
+
+    function flush() {
+        flushTimer = null;
+        const batch = queue;
+        queue = [];
+        if (batch.length) safeSend({ type: 'events', entries: batch });
+    }
+
+    window.addEventListener('message', (ev) => {
+        const d = ev.data;
+        if (ev.source !== window || !d || d[MSG] !== 'toIso') return;
+        if (d.kind === 'ready') {
+            if (config) toMain('config', { config });
+        } else if (d.kind === 'event' && d.entry && typeof d.entry.sig === 'string') {
+            enqueue(d.entry);
+        } else if (d.kind === 'visibility') {
+            hidden = !!d.hidden;
         }
     });
 
-    // -----------------------------------------------------
-    // Шаг 4: Прослушиваем сообщения от Popup (например, 'clear' или 'toggle')
-    // -----------------------------------------------------
+    // ----- команды из popup / background -----
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-        if (message.action === 'clearToasts') {
-            // Отправляем команду в ГЛОБАЛЬНЫЙ КОНТЕКСТ через DOM-событие
-            window.postMessage({ type: 'NOTIFIER_COMMAND', command: 'clear' }, '*');
-            sendResponse({ success: true, message: 'Clear command sent.' });
-            return true;
+        switch (message && message.action) {
+            case 'clearToasts':
+                toMain('clear');
+                sendResponse({ ok: true });
+                break;
+            case 'toggleToasts':
+                hidden = !hidden;
+                toMain('setHidden', { hidden });
+                sendResponse({ ok: true, hidden });
+                break;
+            case 'getState':
+                sendResponse({ ok: true, hidden });
+                break;
         }
     });
-
 })();
